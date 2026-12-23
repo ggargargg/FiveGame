@@ -5,16 +5,17 @@ using System;
 using System.Linq;
 public partial class InkGame
 {
-    const float DoubleTapSeconds=.6f;
     int preview=-1;
-    float previewUntil;
-    RawImage ghost;
+    RawImage ghost,ring;
+    Texture2D ringTexture;
     void ClearPreview()
     {
         preview=-1;
+        pendingMove=-1;
         if(ghost)ghost.enabled=false;
+        if(ring)ring.enabled=false;
     }
-    void OnApplicationFocus(bool focused){if(!focused)ClearPreview();}
+    void OnApplicationFocus(bool focused){if(!focused)dirty=true;}
     void Grid(int y,int size,bool playable)
     {
         int count=game.moves.Count;
@@ -39,12 +40,22 @@ public partial class InkGame
         }
         if(!playable)return;
         ghost=Box(0,0,gap,gap,new Color(1,1,1,.55f),game.Turn==1?black:white);
-        ghost.enabled=false;
+        if(!ringTexture)ringTexture=Paint(96,96,(u,v)=>{
+            float radius=new Vector2(u-47.5f,v-47.5f).magnitude;
+            return new Color(1,1,1,Mathf.Clamp01(4-Mathf.Abs(radius-43)));
+        });
+        ring=Box(0,0,gap,gap,accent,ringTexture);
+        void ShowSelection(){
+            ghost.enabled=ring.enabled=preview>=0;
+            if(preview<0)return;
+            ghost.rectTransform.anchoredPosition=ring.rectTransform.anchoredPosition=
+                new Vector2(x+preview%15*gap-270,495-z-preview/15*gap);
+        }
+        ShowSelection();
         var pad=Box(270-size/2,y,size,size,Color.clear);
         pad.raycastTarget=true;
         var trigger=pad.gameObject.AddComponent<EventTrigger>();
         int pressed=-1;
-        float pressedAt=0;
         foreach(var type in new[]{EventTriggerType.PointerDown,EventTriggerType.Drag,EventTriggerType.PointerUp}){
             var entry=new EventTrigger.Entry{eventID=type};
             entry.callback.AddListener(data=>{
@@ -53,33 +64,29 @@ public partial class InkGame
                 RectTransformUtility.ScreenPointToLocalPointInRectangle(root,pointer.position,null,out var pos);
                 int a=Mathf.RoundToInt((pos.x+270-x)/gap),b=Mathf.RoundToInt((495-pos.y-z)/gap);
                 int p=a+b*15;
-                float now=Time.unscaledTime;
-                if(dirty||Input.touchCount>1||!CanMove()||a<0||b<0||a>=15||b>=15||game.moves.Contains(p)){
-                    pressed=-1;ClearPreview();return;
+                if(dirty||picker||question!=""||Input.touchCount>1||!CanMove()||a<0||b<0||a>=15||b>=15||game.moves.Contains(p)){
+                    pressed=-1;return;
                 }
                 if(type==EventTriggerType.PointerDown){
-                    if(p!=preview)ClearPreview();
-                    pressed=p;pressedAt=now;return;
+                    pressed=p;return;
                 }
-                if(pressed!=p||now-pressedAt>DoubleTapSeconds){
-                    pressed=-1;ClearPreview();return;
+                if(pressed!=p||type==EventTriggerType.Drag||pointer.dragging){
+                    pressed=-1;return;
                 }
                 if(type!=EventTriggerType.PointerUp)return;
                 pressed=-1;
-                if(preview==p&&now<=previewUntil){
+                if(preview==p){
                     ClearPreview();
                     Command(p);
                     return;
                 }
                 preview=p;
-                previewUntil=now+DoubleTapSeconds;
-                ghost.rectTransform.anchoredPosition=new Vector2(x+a*gap-270,495-z-b*gap);
-                ghost.enabled=true;
+                ShowSelection();
             });
             trigger.triggers.Add(entry);
         }
     }
-    bool CanMove()=>game.winner==0&&game.offer==0&&(mode==0||game.Turn==me)&&(mode!=2||net.Connected);
+    bool CanMove()=>pendingMove<0&&game.winner==0&&game.offer==0&&(mode==0||game.Turn==me)&&(mode!=2||net.Connected);
     void BoardView()
     {
         Head(mode==2?"房间号 "+net.room:ModeName(mode));
@@ -96,7 +103,6 @@ public partial class InkGame
     void Clock()
     {
         if(!status||page!=5)return;
-        if(preview>=0&&(Time.unscaledTime>previewUntil||!CanMove()))ClearPreview();
         string Player(int c){
             int s=game.Turn==c?Mathf.Max(0,Mathf.CeilToInt(game.seconds)):60;
             return $"{s/60:00}:{s%60:00}";
@@ -104,7 +110,7 @@ public partial class InkGame
         top.text=Player(3-me);bottom.text=Player(me);
         status.text=offline>=0?"连接中断，等待重连 "+Math.Max(0,60-(int)(Time.realtimeSinceStartup-offline)):
             game.offer!=0?"正在等待答复":preview>=0?"再点同一位置确认":
-            mode==0?(game.Turn==1?"黑棋 · 双击落子":"白棋 · 双击落子"):CanMove()?"轮到你了 · 双击落子":"等待对方落子";
+            mode==0?(game.Turn==1?"黑棋 · 请选择位置":"白棋 · 请选择位置"):CanMove()?"请选择落子位置":"等待对方落子";
     }
     string ModeName(int m)=>new[]{"本地双人","人机对战","局域网对战"}[m];
     string Outcome(Match g,int m,int c)=>g.winner==3?"和棋":m==0?(g.winner==1?"黑胜":"白胜"):g.winner==c?"胜利":"惜败";

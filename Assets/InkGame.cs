@@ -49,7 +49,7 @@ public partial class InkGame : MonoBehaviour
     }
     void UpdateMusic()
     {
-        music.volume=Pref(0)*.1f;
+        music.volume=VolumePercent(0)*.005f;
         string target=MusicForPage(page,mode);
         if(target==musicPath)return;
         musicPath=target;
@@ -155,7 +155,7 @@ public partial class InkGame : MonoBehaviour
     }
     void Draw()
     {
-        ClearPreview();
+        if(page!=5)ClearPreview();
         dirty=false;
         foreach(Transform t in root){t.gameObject.SetActive(false);Destroy(t.gameObject);}
         Box(-width,-Screen.height/root.localScale.x,width*3,3*Screen.height/root.localScale.x,paper);
@@ -188,20 +188,9 @@ public partial class InkGame : MonoBehaviour
             Btn("确定",284,506,186,72,()=>{question="";accept();},true);
         }
     }
-    int Pref(int n)=>PlayerPrefs.GetInt("p"+n,n<2?3:n==3?0:1);
-    void Settings()
-    {
-        Head("游戏设置");Panel(18,248,504,566,new Color(1,1,1,.84f));
-        string[] names={"背景音乐","落子音效","震动反馈","落子方式","末手标记"};
-        for(int i=0;i<5;i++){
-            int j=i,v=Pref(i),y=286+i*104;
-            Label(names[i],25,y,210,70);
-            if(i==3){Label("双击落子",275,y,212,70,24);continue;}
-            Btn(i<2?(v==0?"关闭":v+" / 5"):v==1?"开启":"关闭",275,y,212,70,
-                ()=>{PlayerPrefs.SetInt("p"+j,(v+1)%(j<2?6:2));PlayerPrefs.Save();if(j==1)Click();},v>0);
-        }
-        MainButton("恢复默认",840,()=>{for(int i=0;i<5;i++)PlayerPrefs.DeleteKey("p"+i);PlayerPrefs.Save();});
-    }
-    void Click(){sound.PlayOneShot(stone,Pref(1)*.18f);}
+    // New opt-in key keeps upgrades quiet without resetting other preferences.
+    string PrefKey(int n)=>n==2?"lightHaptic":"p"+n;
+    int Pref(int n)=>PlayerPrefs.GetInt(PrefKey(n),n<2?3:n==4?1:0);
+    void Click(){if(stone)sound.PlayOneShot(stone,VolumePercent(1)*.009f);}
     void OnDestroy(){net?.Dispose();}
 }

@@ -3,6 +3,25 @@ using System;
 public partial class InkGame
 {
     int netSeat=>net.Host?1:2;
+    int pendingMove=-1;
+    void MoveHaptic()
+    {
+#if UNITY_ANDROID && !UNITY_EDITOR
+        if(Pref(2)!=1)return;
+        try{
+            using var player=new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+            using var activity=player.GetStatic<AndroidJavaObject>("currentActivity");
+            using var motor=activity.Call<AndroidJavaObject>("getSystemService","vibrator");
+            if(motor==null||!motor.Call<bool>("hasVibrator"))return;
+            using var version=new AndroidJavaClass("android.os.Build$VERSION");
+            if(version.GetStatic<int>("SDK_INT")>=26&&motor.Call<bool>("hasAmplitudeControl")){
+                using var effects=new AndroidJavaClass("android.os.VibrationEffect");
+                using var pulse=effects.CallStatic<AndroidJavaObject>("createOneShot",15L,45);
+                motor.Call("vibrate",pulse);
+            }else motor.Call("vibrate",8L);
+        }catch(AndroidJavaException e){Debug.LogWarning("落子震动不可用 "+e.Message);}
+#endif
+    }
     void Home(){net?.Dispose();net=null;offline=-1;game=new Match();Go(0);}
     void Back()
     {
@@ -14,6 +33,7 @@ public partial class InkGame
     void Ask(string s,Action a){question=s;accept=a;dirty=true;}
     void StartGame(int m)
     {
+        ClearPreview();
         game=new Match();mode=m;me=m==1?side:1;
         nextAI=Time.realtimeSinceStartup+.55f;
         Go(5);
@@ -43,6 +63,7 @@ public partial class InkGame
     void Command(int cmd)
     {
         if(mode==2&&!net.Host){
+            if(cmd>=0)pendingMove=cmd;
             net.Send($"{game.round} {game.moves.Count} {cmd}");
             return;
         }
@@ -66,22 +87,21 @@ public partial class InkGame
             if(mode==2&&game.Seat(game.Turn)!=seat)return;
             int color=game.Turn;
             if(!game.Play(cmd))return;
+            ClearPreview();
             // 同机双人时 me 固定为黑棋，只有先手播放音效。
             if(color==me)Click();
             nextAI=Time.realtimeSinceStartup+.5f;
-#if UNITY_ANDROID && !UNITY_EDITOR
-            if(Pref(2)==1)Handheld.Vibrate();
-#endif
+            if(mode==0||color==me)MoveHaptic();
         }else if(cmd==-3)game.Finish(mode==0?3-game.Turn:mode==1?3-me:3-game.Seat(seat),"认输");
         else if((cmd==-1||cmd==-2)&&game.offer==0){
             if(cmd==-1&&game.moves.Count==0)return;
             if(mode==2){game.sender=seat;game.offer=cmd;}
             else if(cmd==-2)game.Finish(3,"双方同意和棋");
-            else game.Undo(mode==1&&game.Turn==me?2:1);
+            else {ClearPreview();game.Undo(mode==1&&game.Turn==me?2:1);}
         }else if((cmd==-4||cmd==-5)&&game.offer!=0&&seat!=game.sender){
             if(cmd==-4){
                 if(game.offer==-2)game.Finish(3,"双方同意和棋");
-                else game.Undo(game.Seat(game.Turn)==game.sender?Math.Min(2,game.moves.Count):1);
+                else {ClearPreview();game.Undo(game.Seat(game.Turn)==game.sender?Math.Min(2,game.moves.Count):1);}
             }
             game.offer=0;question="";
         }
@@ -101,6 +121,7 @@ public partial class InkGame
     {
         if(s.StartsWith("CAT ",StringComparison.Ordinal)){ReceiveSticker(s);return;}
         if(s=="connected"){
+            ClearPreview();
             offline=-1;
             if(net.Host){if(page==3)StartGame(2);Sync();}
             return;
@@ -115,7 +136,12 @@ public partial class InkGame
             if(state.moves==null||state.moves.Count>225||state.moves.Exists(p=>p<0||p>=225))throw new FormatException();
             me=state.Seat(2);
             // 客户端等房主确认新棋步，落子后 Turn 已切换到对方。
-            if(state.round==game.round&&state.moves.Count==game.moves.Count+1&&3-state.Turn==me)Click();
+            if(state.round==game.round&&state.moves.Count==game.moves.Count+1&&3-state.Turn==me){
+                Click();
+                if(pendingMove==state.moves[state.moves.Count-1])MoveHaptic();
+            }
+            if(state.round!=game.round||state.moves.Count!=game.moves.Count)ClearPreview();
+            pendingMove=-1;
             game=state;mode=2;Go(5);Sync();
         }
     }
@@ -132,7 +158,7 @@ public partial class InkGame
             net.Tick();
             if(net.error!=""){var e=net.error;Lobby();notice=e;}
             if(roomsSeen!=net.rooms.Count){roomsSeen=net.rooms.Count;dirty=true;}
-            if(net.Lost&&offline<0){offline=now;dirty=true;}
+            if(net.Lost&&offline<0){ClearPreview();offline=now;dirty=true;}
             if(offline>=0&&now-offline>=60){
                 if(page==5){game.Finish(net.Host?me:3,net.Host?"对方掉线":"连接中断");Sync();}
                 net.Dispose();net=new Lan();offline=-1;

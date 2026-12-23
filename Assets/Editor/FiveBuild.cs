@@ -2,6 +2,23 @@ using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 using System.IO;
+using System.Xml.Linq;
+using UnityEditor.Android;
+public sealed class MoveHapticPermission : IPostGenerateGradleAndroidProject
+{
+    public int callbackOrder=>0;
+    public void OnPostGenerateGradleAndroidProject(string path)
+    {
+        string file=Path.Combine(path,"src/main/AndroidManifest.xml");
+        var manifest=XDocument.Load(file);
+        XName name=XNamespace.Get("http://schemas.android.com/apk/res/android")+"name";
+        const string permission="android.permission.VIBRATE";
+        foreach(var item in manifest.Root.Elements("uses-permission"))
+            if((string)item.Attribute(name)==permission)return;
+        manifest.Root.AddFirst(new XElement("uses-permission",new XAttribute(name,permission)));
+        manifest.Save(file);
+    }
+}
 public static class FiveBuild
 {
     [MenuItem("FiveGame/Build Android APK")]
