@@ -35,8 +35,8 @@ public partial class InkGame
     Text pickerTitle;
     class Reaction
     {
-        public int id;
-        public float sent=-10;
+        public int id,seat=-1;
+        public float sent=-10,iconW=53;
         public CanvasGroup bubble;
         public RawImage icon;
         public Text name,caption;
@@ -46,6 +46,7 @@ public partial class InkGame
     {
         picker=false;
         mine.sent=other.sent=-10;
+        mine.seat=other.seat=-1;
     }
     void PlayerStrip(bool self)
     {
@@ -95,6 +96,15 @@ public partial class InkGame
     }
     void SendSticker(int id)
     {
+        if(page==9){
+            // 跳棋为本地对局：座位 0 走下方玩家条，其余座位走上方对手条/计数条。
+            if(star.winner!=0||Time.realtimeSinceStartup-mine.sent<1.2f)return;
+            Reaction r=starStickerSeat==0?mine:other;
+            if(r.bubble==null)return;
+            ShowSticker(r,id);
+            picker=false;
+            return;
+        }
         if(!net.Connected||Time.realtimeSinceStartup-mine.sent<2)return;
         net.Send($"CAT {game.round} {id}");
         if(net.Connected)ShowSticker(mine,id);
@@ -125,7 +135,7 @@ public partial class InkGame
         var rect=tiles[r.id];
         r.icon.texture=Cutout(r.id);
         r.icon.uvRect=new Rect(0,0,1,1);
-        r.icon.rectTransform.sizeDelta=new Vector2(53,53f*rect.height/rect.width);
+        r.icon.rectTransform.sizeDelta=new Vector2(r.iconW,r.iconW*rect.height/rect.width);
         r.caption.text=captions[r.id];
         r.bubble.alpha=Mathf.Clamp01((3-t)/.35f);
         float s;
@@ -137,10 +147,12 @@ public partial class InkGame
     }
     void UpdateStickers()
     {
-        if(mode!=2)return;
+        if(mode!=2&&page!=9)return;
         Animate(mine);Animate(other);
         if(!picker)return;
-        if(!net.Connected||question!=""||game.offer!=0){picker=false;dirty=true;return;}
+        if(page==9){
+            if(question!=""||star.winner!=0){picker=false;dirty=true;return;}
+        }else if(!net.Connected||question!=""||game.offer!=0){picker=false;dirty=true;return;}
         float left=2-(Time.realtimeSinceStartup-mine.sent);
         if(pickerTitle)pickerTitle.text=left>0?$"稍等 {Mathf.CeilToInt(left)} 秒":"猫咪表情";
     }

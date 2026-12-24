@@ -22,13 +22,17 @@ public partial class InkGame
         }catch(AndroidJavaException e){Debug.LogWarning("落子震动不可用 "+e.Message);}
 #endif
     }
-    void Home(){net?.Dispose();net=null;offline=-1;settingsOverlay=false;game=new Match();Go(0);}
+    void Home(){net?.Dispose();net=null;offline=-1;settingsOverlay=false;starSel=-1;game=new Match();Go(7);}
     void Back()
     {
         if(picker){picker=false;dirty=true;return;}
         if(question!=""){question="";dirty=true;return;}
         if(settingsOverlay){settingsOverlay=false;dirty=true;return;}
         if(page==5)Ask("确定退出本局？",()=>{Command(-3);Home();});
+        else if(page==9){
+            if(star.winner==0)Ask("确定退出本局？",StarExit);
+            else StarExit();
+        }
         else Home();
     }
     void Ask(string s,Action a){question=s;accept=a;dirty=true;}
@@ -173,6 +177,7 @@ public partial class InkGame
             Clock();
             UpdateStickers();
         }
+        if(page==9){StarTick();UpdateStickers();}
         if(dirty)Draw();
     }
 }

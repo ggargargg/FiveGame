@@ -16,7 +16,7 @@ public partial class InkGame : MonoBehaviour
     AudioSource sound,music;
     AudioClip stone;
     float width;
-    int page,level=1,side=1,mode,me=1;
+    int page=7,level=1,side=1,mode,me=1;
     string notice="",ip="",question="";
     Action accept;
     Match game=new Match();
@@ -41,8 +41,9 @@ public partial class InkGame : MonoBehaviour
     string musicPath;
     static string MusicForPage(int page,int mode)
     {
-        if(page==0)return "Audio/猫棋主界面_menu";
+        if(page==0||page==7||page==8)return "Audio/猫棋主界面_menu";
         if(page>=1&&page<=4)return "Audio/猫棋主界面_room";
+        if(page==9)return "Audio/猫棋慢摇_BGM1";
         if(mode==0||mode==1)return "Audio/猫棋慢摇_BGM1";
         if(mode==2)return "Audio/猫棋慢摇_BGM";
         return null;
@@ -188,8 +189,8 @@ public partial class InkGame : MonoBehaviour
         Btn("",16,10,60,60,Back);
         foreach(int k in new[]{1,-1}) Box(38,38+5*k,16,3,dark).rectTransform.localEulerAngles=new Vector3(0,0,-45*k);
         Label(title,80,8,380,64,34);
-        if(page==1||(page==5&&!settingsOverlay))Btn("设置",454,12,74,54,()=>{
-            if(page==5)settingsOverlay=true; else Go(4);
+        if(page==1||((page==5||page==9)&&!settingsOverlay))Btn("设置",454,12,74,54,()=>{
+            if(page==5||page==9)settingsOverlay=true; else Go(4);
         });
     }
     void Go(int p){
@@ -208,6 +209,9 @@ public partial class InkGame : MonoBehaviour
             Art(cats,5,58,500,568,20,45,500);
             Box(436,42,84,33,paper);
             Tap(Art(cats,419,9,81,76,446,2,75),()=>Go(4));
+            // 返回合集首页：画在首页插画之上，避免被插画盖住。
+            Btn("",16,10,60,60,Home);
+            foreach(int k in new[]{1,-1}) Box(38,38+5*k,16,3,dark).rectTransform.localEulerAngles=new Vector3(0,0,-45*k);
             HomeButton(28,634,456,109,42,626,456,636,83,"HomeBtnLanHover",Lobby,true);
             HomeButton(28,747,456,109,42,739,456,748,85,"HomeBtnAIHover",()=>Go(1),false);
             HomeButton(28,860,456,103,42,852,456,860,86,"HomeBtnLocalHover",()=>StartGame(0),false);
@@ -222,7 +226,10 @@ public partial class InkGame : MonoBehaviour
         else if(page==2||page==3)Rooms();
         else if(page==5)BoardView();
         else if(page==6)Result();
-        if(page==5&&settingsOverlay)SettingsOverlay();
+        else if(page==7)Hub();
+        else if(page==8)StarSetup();
+        else if(page==9)StarBoardView();
+        if((page==5||page==9)&&settingsOverlay)SettingsOverlay();
         if(notice!=""){Box(18,926,504,55,paper);Label(notice,20,926,500,55,22,red);}
         if(question!=""){
             Box(-200,-200,940,1390,new Color(0,0,0,.5f)).raycastTarget=true;
