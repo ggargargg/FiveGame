@@ -52,7 +52,7 @@ class LudoSmoke
         Check(g.pos[0]==58&&g.turn==0&&g.dice==0);
 
         // 关闭反弹规则后，超出的着法不可选
-        g=Game();g.ruleExactFinish=false;Set(g,0,0,56);
+        g=Game();g.ruleBounceFinish=false;Set(g,0,0,56);
         Check(g.Roll(5));
         Check(g.Options().Count==0&&g.turn==1&&g.dice==0);
 
@@ -75,6 +75,26 @@ class LudoSmoke
         Check(g.Absolute(1,39)==0);
         Check(g.Roll(6)&&g.Move(0));
         Check(g.pos[0]==0&&g.pos[4]==-1);
+
+        // 起飞条件：2 / 4 / 6 起飞时，2、4、6 可起飞，1、3、5 不可（自动换人）
+        g=Game();g.takeoffMode=LudoMatch.TakeoffEven;
+        foreach(int d in new[]{2,4,6}){
+            var h=Game();h.takeoffMode=LudoMatch.TakeoffEven;
+            Check(h.Roll(d));
+            Check(h.Options().Contains(0)&&h.turn==0);
+            Check(h.Move(0)&&h.pos[0]==0);
+            Check(d==6?h.turn==0:h.turn==1);
+        }
+        foreach(int d in new[]{1,3,5}){
+            var h=Game();h.takeoffMode=LudoMatch.TakeoffEven;
+            Check(h.Roll(d));
+            Check(h.dice==0&&h.turn==1&&h.pos[0]==-1);
+        }
+        // 掷 6 起飞（默认）时 2、4 不可起飞
+        g=Game();
+        Check(g.takeoffMode==LudoMatch.TakeoffSix);
+        Check(g.Roll(2)&&g.dice==0&&g.turn==1);
+        g=Game();Check(g.Roll(4)&&g.dice==0&&g.turn==1);
 
         // 四机齐到终点判胜
         g=Game();Set(g,0,0,58);Set(g,0,1,58);Set(g,0,2,58);Set(g,0,3,56);

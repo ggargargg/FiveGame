@@ -15,9 +15,7 @@ public partial class InkGame
         Emblem(188,96);
         HubCard(382,"五子棋","15 路连珠 · 人机 / 双人 / 联机",0,()=>Go(0));
         HubCard(550,"跳棋","121 孔星盘 · 2/3/4/6 人",1,()=>Go(8));
-        HubCard(718,"飞行棋","引擎已就绪 · 界面下一版开放",2,()=>{
-            notice="飞行棋正在赶工，先来一局跳棋吧";
-        });
+        HubCard(718,"飞行棋","四色跑道 · 2/3/4 人 · 撞子回坪",2,()=>Go(10));
     }
     void HubCard(float y,string title,string sub,int icon,Action a)
     {
@@ -26,10 +24,9 @@ public partial class InkGame
         var hover=Panel(x,y,w,h,C("FFE6CC"),false);
         hover.gameObject.SetActive(false);
         if(icon==0)HubGomokuIcon(x+24,y+24);
-        else if(icon==1)Box(x+24,y+24,100,100,Color.white,HubStarTex());
-        else Box(x+24,y+24,100,100,Color.white,HubLudoTex());
+        else HubCardIcon(x,y,icon==1);
         Label(title,x+144,y+20,w-170,54,32);
-        Label(sub,x+144,y+76,w-170,44,20,icon==2?C("9B7B5C"):dark);
+        Label(sub,x+144,y+76,w-170,44,20,dark);
         var paw=PawMark(x+w-46,y+h/2-17,34,accent);
         paw.gameObject.SetActive(false);
         var hit=Box(x,y,w,h,Color.clear);
@@ -67,6 +64,21 @@ public partial class InkGame
             return c;
         });
         return hubStarTex;
+    }
+    // 跳棋 / 飞行棋卡片图标：优先用各自徽标贴图（StarEmblem / LudoEmblem）按原比例缩到 116×80，
+    // 落在同一图标格（中心 x+74、y+74）；贴图缺失时退回程序化方图。
+    void HubCardIcon(float x,float y,bool star)
+    {
+        Texture2D tex=null;
+        if(star){
+            if(starEmblem==null)starEmblem=Resources.Load<Texture2D>("StarEmblem");
+            tex=starEmblem;
+        }else{
+            if(ludoEmblem==null)ludoEmblem=Resources.Load<Texture2D>("LudoEmblem");
+            tex=ludoEmblem;
+        }
+        if(tex!=null)Box(x+16,y+34,116,116*338f/490f,Color.white,tex);
+        else Box(x+24,y+24,100,100,Color.white,star?HubStarTex():HubLudoTex());
     }
     Texture2D HubLudoTex()
     {

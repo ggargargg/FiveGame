@@ -41,7 +41,7 @@ public partial class InkGame : MonoBehaviour
     string musicPath;
     static string MusicForPage(int page,int mode)
     {
-        if(page==0||page==7||page==8)return "Audio/猫棋主界面_menu";
+        if(page==0||page==7||page==8||page==10)return "Audio/猫棋主界面_menu";
         if(page>=1&&page<=4)return "Audio/猫棋主界面_room";
         if(page==9)return "Audio/猫棋慢摇_BGM1";
         if(mode==0||mode==1)return "Audio/猫棋慢摇_BGM1";
@@ -229,6 +229,7 @@ public partial class InkGame : MonoBehaviour
         else if(page==7)Hub();
         else if(page==8)StarSetup();
         else if(page==9)StarBoardView();
+        else if(page==10)LudoSetup();
         if((page==5||page==9)&&settingsOverlay)SettingsOverlay();
         if(notice!=""){Box(18,926,504,55,paper);Label(notice,20,926,500,55,22,red);}
         if(question!=""){

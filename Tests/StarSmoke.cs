@@ -11,7 +11,7 @@ class StarSmoke
         int[] cnt=new int[17];
         for(int h=0;h<121;h++)cnt[StarMatch.HoleR(h)+8]++;
         for(int i=0;i<17;i++)Check(cnt[i]==expect[i]);
-        for(int c=0;c<6;c++)Check(StarMatch.CampHoles(c).Length==10);
+        for(int camp=0;camp<6;camp++)Check(StarMatch.CampHoles(camp).Length==10);
 
         // 2/3/4/6 人初始布局
         foreach(int n in new[]{2,3,4,6}){
@@ -123,11 +123,13 @@ class StarSmoke
         Check(m.Undo(1)&&m.board[from]==0&&m.moves.Count==0&&m.lastFrom<0);
 
         // 胜负：九子已在对岸，最后一子单步进营
+        // 注意：CampHoles 按扫描顺序排列，末位 goal[9] 是角尖，只与营内两孔相邻，营外任何一子都无法单步进到它；
+        // 所以“单步进营”必须选靠中央的 goal[0]（r=5 那排，与中央六边形隔一格相望）。
         var w=new StarMatch();w.Reset(2);
         for(int h=0;h<121;h++)w.board[h]=-1;
         int[] goal=StarMatch.CampHoles(w.GoalCamp(0));
-        for(int i=0;i<9;i++)w.board[goal[i]]=0;
-        int need=goal[9],spot=-1;
+        int need=goal[0],spot=-1;
+        for(int i=1;i<10;i++)w.board[goal[i]]=0;
         for(int h=0;h<121;h++){
             if(w.board[h]>=0||h==need)continue;
             w.board[h]=0;

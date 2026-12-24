@@ -15,13 +15,14 @@ public class LudoMatch
     public int winner;      // 0 未结束；1..players
     public int sixes;       // 本轮连续掷出 6 的次数
     public int lastMoved=-1;// 本轮最后一次移动的飞机（player*4+plane）
-    public bool ruleExactFinish=true;   // 终点必须精确点数，超出反弹
+    public bool ruleBounceFinish=true;  // 终点规则：true=超出终点按点数折返反弹（默认）；false=必须精确点数到达，超出不可选
     public bool ruleSameColor=true;     // 落到己方同色格前进 4 格
     public bool ruleShortcut=true;      // 虚线航线：进度 10 → 22
     public bool ruleCaptureExtra=true;  // 撞子后再掷一次
     public bool ruleStack=true;         // 同色可叠放（否则不可落到己方棋子所在格）
     public bool ruleThreeSixes=true;    // 连续三个 6：最后一次移动的飞机回坪并换人
-    public bool ruleTakeoffSix=true;    // 掷 6 才能起飞
+    public const int TakeoffSix=0,TakeoffEven=1;
+    public int takeoffMode=TakeoffSix;  // 起飞点数：TakeoffSix=掷 6 起飞；TakeoffEven=掷 2 / 4 / 6 起飞
 
     public LudoMatch(){Reset(4);}
     public void Reset(int count)
@@ -33,6 +34,7 @@ public class LudoMatch
     }
     public int Absolute(int seat,int progress)=>(seat*13+progress)%Track;
 
+    bool CanTakeoff(int d)=>takeoffMode==TakeoffEven?d==2||d==4||d==6:d==6;
     static int Step(int p,int d){
         int t=p+d;
         return t>Goal?Goal-(t-Goal):t;
@@ -55,8 +57,8 @@ public class LudoMatch
         for(int k=0;k<Planes;k++){
             int idx=seat*Planes+k,p=pos[idx];
             if(p==Goal)continue;
-            if(p<0&&dice!=6&&ruleTakeoffSix)continue;
-            if(p>=0&&!ruleExactFinish&&p+dice>Goal)continue;
+            if(p<0&&!CanTakeoff(dice))continue;
+            if(p>=0&&!ruleBounceFinish&&p+dice>Goal)continue;
             int land=Landing(seat,idx,dice);
             if(!ruleStack&&land<Track){
                 bool own=false;
