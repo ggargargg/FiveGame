@@ -64,7 +64,7 @@ public partial class InkGame
                 RectTransformUtility.ScreenPointToLocalPointInRectangle(root,pointer.position,null,out var pos);
                 int a=Mathf.RoundToInt((pos.x+270-x)/gap),b=Mathf.RoundToInt((495-pos.y-z)/gap);
                 int p=a+b*15;
-                if(dirty||picker||question!=""||Input.touchCount>1||!CanMove()||a<0||b<0||a>=15||b>=15||game.moves.Contains(p)){
+                if(dirty||picker||settingsOverlay||question!=""||Input.touchCount>1||!CanMove()||a<0||b<0||a>=15||b>=15||game.moves.Contains(p)){
                     pressed=-1;return;
                 }
                 if(type==EventTriggerType.PointerDown){

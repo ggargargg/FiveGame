@@ -14,9 +14,7 @@ public partial class InkGame
     void Tap(Graphic image,Action action)
     {
         image.raycastTarget=true;
-        var button=image.gameObject.AddComponent<Button>();
-        button.targetGraphic=image;
-        button.onClick.AddListener(()=>{action();dirty=true;});
+        Clickable(image,action);
     }
 
     static readonly string[] captions={"你好","好棋","哈哈","震惊","思考","呜呜"};
@@ -24,6 +22,15 @@ public partial class InkGame
         new RectInt(531,608,152,128),new RectInt(688,613,162,123),new RectInt(856,610,151,126),
         new RectInt(530,788,154,140),new RectInt(692,785,150,143),new RectInt(851,793,161,135)
     };
+    static Texture2D[] cutouts;
+    Texture2D Cutout(int id)
+    {
+        if(cutouts==null){
+            cutouts=new Texture2D[tiles.Length];
+            for(int i=0;i<cutouts.Length;i++)cutouts[i]=Resources.Load<Texture2D>("StickerCut"+i);
+        }
+        return cutouts[id];
+    }
     bool picker;
     Text pickerTitle;
     class Reaction
@@ -64,7 +71,7 @@ public partial class InkGame
         });
         var panel=Panel(93,y+1,161,62,paper,false);
         r.bubble=panel.gameObject.AddComponent<CanvasGroup>();
-        r.icon=Box(100,y+6,53,51,Color.white,stickers);
+        r.icon=Box(100,y+6,53,51,Color.white,Cutout(0));
         r.caption=Label("",160,y,87,64,22);
         r.icon.transform.SetParent(panel.transform,true);
         r.caption.transform.SetParent(panel.transform,true);
@@ -116,12 +123,17 @@ public partial class InkGame
         r.bubble.gameObject.SetActive(show);
         if(!show)return;
         var rect=tiles[r.id];
-        r.icon.uvRect=new Rect(rect.x/1536f,1-rect.yMax/1024f,rect.width/1536f,rect.height/1024f);
+        r.icon.texture=Cutout(r.id);
+        r.icon.uvRect=new Rect(0,0,1,1);
         r.icon.rectTransform.sizeDelta=new Vector2(53,53f*rect.height/rect.width);
         r.caption.text=captions[r.id];
         r.bubble.alpha=Mathf.Clamp01((3-t)/.35f);
-        float p=Mathf.Clamp01(t/.25f);
-        r.bubble.transform.localScale=Vector3.one*(.72f+.28f*p+.21f*Mathf.Sin(Mathf.PI*p));
+        float s;
+        if(t<.16f){float p=t/.16f;s=.72f+.66f*(1-(1-p)*(1-p));}
+        else if(t<.28f){float p=(t-.16f)/.12f;s=1.38f-.44f*(p*p*(3-2*p));}
+        else if(t<.40f){float p=(t-.28f)/.12f;s=.94f+.06f*(1-(1-p)*(1-p));}
+        else s=1f;
+        r.bubble.transform.localScale=Vector3.one*s;
     }
     void UpdateStickers()
     {

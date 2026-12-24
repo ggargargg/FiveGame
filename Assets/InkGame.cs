@@ -23,7 +23,7 @@ public partial class InkGame : MonoBehaviour
     Lan net;
     Text status,top,bottom;
     float nextAI,offline=-1;
-    bool dirty=true;
+    bool dirty=true,settingsOverlay;
     readonly System.Random rng=new System.Random();
     static Texture2D Paint(int w,int h,Func<int,int,Color> draw)
     {
@@ -86,6 +86,7 @@ public partial class InkGame : MonoBehaviour
         root=new GameObject("界面",typeof(RectTransform)).GetComponent<RectTransform>();
         root.SetParent(canvas.transform,false);
         Layout();
+        Draw();
     }
     Rect safe;
     void Layout()
@@ -132,13 +133,53 @@ public partial class InkGame : MonoBehaviour
         g.resizeTextForBestFit=true;g.resizeTextMinSize=22;g.resizeTextMaxSize=size*2;
         return g;
     }
+    // Hover and press share one state; targetGraphic is never tint-selected so
+    // artwork, text and transparent hit areas keep their original colors.
+    void HoverEvents(Graphic hit,params Graphic[] targets)
+    {
+        var trigger=hit.gameObject.AddComponent<EventTrigger>();
+        foreach(var type in new[]{EventTriggerType.PointerEnter,EventTriggerType.PointerDown,EventTriggerType.PointerExit,EventTriggerType.PointerUp}){
+            var entry=new EventTrigger.Entry{eventID=type};
+            bool on=type==EventTriggerType.PointerEnter||type==EventTriggerType.PointerDown;
+            entry.callback.AddListener(_=>{foreach(var g in targets)g.gameObject.SetActive(on);});
+            trigger.triggers.Add(entry);
+        }
+    }
+    Button Clickable(Graphic hit,Action action)
+    {
+        var b=hit.gameObject.AddComponent<Button>();
+        b.targetGraphic=null;
+        b.transition=Selectable.Transition.None;
+        b.onClick.AddListener(()=>{action();dirty=true;});
+        return b;
+    }
+    // Home illustration buttons: hover and press share one same-hue texture that
+    // recolors only the button fill, preserving text, icons, outline and margins.
+    void HomeButton(int sx,int sy,int sw,int sh,float x,float y,float w,float by,float bh,string hoverRes,Action a,bool primary)
+    {
+        var img=Art(cats,sx,sy,sw,sh,x,y,w);
+        var hover=Box(x,y,w,w*sh/sw,Color.white,Resources.Load<Texture2D>(hoverRes));
+        var paw=PawMark(430,by+bh/2-17,34,primary?C("FFF5E6"):accent);
+        hover.gameObject.SetActive(false);
+        paw.gameObject.SetActive(false);
+        img.raycastTarget=true;
+        Clickable(img,a);
+        HoverEvents(img,hover,paw);
+    }
     Button Btn(string s,float x,float y,float w,float h,Action action,bool active=false)
     {
-        var g=Panel(x,y,w,h,active?accent:paper);
-        g.raycastTarget=true;
-        var b=g.gameObject.AddComponent<Button>();b.targetGraphic=g;
-        b.onClick.AddListener(()=>{action();dirty=true;});
+        Panel(x,y,w,h,active?accent:paper);
+        var hover=Panel(x,y,w,h,active?C("DA671F"):C("FFE6CC"),false);
+        hover.gameObject.SetActive(false);
+        float ps=Mathf.Min(34,h*.48f,w*.18f);
+        Graphic paw=w>=100&&h>=50?PawMark(x+w-ps-14,y+h/2-ps/2,ps,active?C("FFF5E6"):accent):null;
+        if(paw!=null)paw.gameObject.SetActive(false);
         Label(s,x+7,y,w-14,h,Math.Min(28,(int)(h*.4)),active?Color.white:dark);
+        var hit=Box(x,y,w,h,Color.clear);
+        hit.raycastTarget=true;
+        var b=Clickable(hit,action);
+        if(paw!=null)HoverEvents(hit,hover,paw);
+        else HoverEvents(hit,hover);
         return b;
     }
     void MainButton(string s,int y,Action a,bool primary=false)=>Btn(s,54,y,432,77,a,primary);
@@ -147,7 +188,9 @@ public partial class InkGame : MonoBehaviour
         Btn("",16,10,60,60,Back);
         foreach(int k in new[]{1,-1}) Box(38,38+5*k,16,3,dark).rectTransform.localEulerAngles=new Vector3(0,0,-45*k);
         Label(title,80,8,380,64,34);
-        if(page==1)Btn("设置",454,12,74,54,()=>Go(4));
+        if(page==1||(page==5&&!settingsOverlay))Btn("设置",454,12,74,54,()=>{
+            if(page==5)settingsOverlay=true; else Go(4);
+        });
     }
     void Go(int p){
         if(p!=5||page!=5)ResetStickers();
@@ -165,9 +208,9 @@ public partial class InkGame : MonoBehaviour
             Art(cats,5,58,500,568,20,45,500);
             Box(436,42,84,33,paper);
             Tap(Art(cats,419,9,81,76,446,2,75),()=>Go(4));
-            Tap(Art(cats,28,634,456,109,42,626,456),Lobby);
-            Tap(Art(cats,28,747,456,109,42,739,456),()=>Go(1));
-            Tap(Art(cats,28,860,456,103,42,852,456),()=>StartGame(0));
+            HomeButton(28,634,456,109,42,626,456,636,83,"HomeBtnLanHover",Lobby,true);
+            HomeButton(28,747,456,109,42,739,456,748,85,"HomeBtnAIHover",()=>Go(1),false);
+            HomeButton(28,860,456,103,42,852,456,860,86,"HomeBtnLocalHover",()=>StartGame(0),false);
         }else if(page==1){
             Head("人机对战");Emblem(174,105);
             Label("选择难度",0,338,540,64,27);
@@ -179,6 +222,7 @@ public partial class InkGame : MonoBehaviour
         else if(page==2||page==3)Rooms();
         else if(page==5)BoardView();
         else if(page==6)Result();
+        if(page==5&&settingsOverlay)SettingsOverlay();
         if(notice!=""){Box(18,926,504,55,paper);Label(notice,20,926,500,55,22,red);}
         if(question!=""){
             Box(-200,-200,940,1390,new Color(0,0,0,.5f)).raycastTarget=true;
