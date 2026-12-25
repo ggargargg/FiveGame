@@ -152,6 +152,36 @@ class StarSmoke
             int pick=g.Think(0,rng);
             if(pick<0)Check(g.Pass());else Check(g.Play(pick));
         }
+        // 离场：3 人局座位 1 在轮到自己前离场 → 棋子清空、回合跳过，直接轮到座位 2。
+        var el=new StarMatch();el.Reset(3);
+        Check(el.Turn==0&&el.ActiveCount==3&&el.gone==0);
+        int mv0=el.LegalMoves()[0];
+        Check(el.Play(mv0)&&el.Turn==1);
+        el.Eliminate(1);
+        foreach(int v in el.board)Check(v!=1);
+        Check(el.ActiveCount==2&&(el.gone&2)!=0&&el.Turn==2&&el.winner==0);
+        Check(el.LegalMoves().Count>0);
+        // 再淘汰座位 2：只剩座位 0，判座位 0 胜。
+        el.Eliminate(2);
+        Check(el.ActiveCount==1&&el.winner==1&&!el.Play(el.LegalMoves().Count>0?el.LegalMoves()[0]:0));
+        // 重开保持人数与离场座位：4 人局淘汰 1、3 号后重开，只剩 0、2 号各 10 子且由 0 号先手。
+        var rr=new StarMatch();rr.Reset(4);rr.Eliminate(1);rr.Eliminate(3);
+        rr.ResetRound();
+        Check(rr.players==4&&rr.gone==((1<<1)|(1<<3))&&rr.winner==0);
+        int left=0;foreach(int v in rr.board)if(v>=0)left++;
+        Check(left==20&&rr.Turn==0&&rr.LegalMoves().Count>0);
+        // 2 人局一人离场即判对方胜。
+        var duo=new StarMatch();duo.Reset(2);
+        duo.Eliminate(1);
+        Check(duo.winner==1&&duo.Turn==0);
+        // 结算页离场（Leave）：只标 gone，不改胜负与手数、保留终局棋盘，且重复调用幂等。
+        var fin=new StarMatch();fin.Reset(3);
+        Check(fin.Play(fin.LegalMoves()[0]));
+        int before=fin.moves.Count,occBefore=0;
+        foreach(int v in fin.board)if(v>=0)occBefore++;
+        fin.Leave(2);fin.Leave(2);
+        int occAfter=0;foreach(int v in fin.board)if(v>=0)occAfter++;
+        Check((fin.gone&(1<<2))!=0&&fin.winner==0&&fin.moves.Count==before&&fin.ActiveCount==2&&occAfter==occBefore);
         Console.WriteLine("Star rules + AI passed");
     }
 }

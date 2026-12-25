@@ -10,6 +10,7 @@ public class StarMatch
     public const int Holes=121;
     public int players=2;                   // 2 / 3 / 4 / 6
     public int winner=0;                    // 0 未结束；座位号+1
+    public int gone;                        // 已离场座位位掩码（联机掉线超时/退出）：棋子移除、回合跳过
     public List<int> moves=new List<int>(); // from*128+to；-1 为停一手
     public int lastFrom=-1,lastTo=-1;
     // 上一手跳跃时途中经过的孔，按先后顺序：跳板、连跳的中转落点、以及飞越的空孔。
@@ -94,10 +95,54 @@ public class StarMatch
     public void Reset(int count)
     {
         players=count==3?3:count==4?4:count==6?6:2;
-        winner=0;moves.Clear();lastFrom=lastTo=-1;lastVia.Clear();
+        winner=0;gone=0;moves.Clear();lastFrom=lastTo=-1;lastVia.Clear();
         board=new int[Holes];
         for(int i=0;i<Holes;i++)board[i]=-1;
         for(int s=0;s<players;s++)foreach(int h in camps[SeatCamp(s)])board[h]=s;
+    }
+    // 重开一局：沿用当前人数与已离场座位（离场者不再上桌，其棋子清空、回合继续跳过）。
+    public void ResetRound()
+    {
+        int keep=gone;
+        Reset(players);
+        if(keep!=0){
+            gone=keep;
+            for(int s=0;s<players;s++)if((keep&(1<<s))!=0)
+                for(int h=0;h<Holes;h++)if(board[h]==s)board[h]=-1;
+            SkipGone();
+        }
+    }
+    public int ActiveCount
+    {
+        get{int n=0;for(int s=0;s<players;s++)if((gone&(1<<s))==0)n++;return n;}
+    }
+    int LastActive()
+    {
+        for(int s=players-1;s>=0;s--)if((gone&(1<<s))==0)return s;
+        return 0;
+    }
+    // 离场：清掉该座位全部棋子并跳过其回合；只剩一名在座玩家时直接判其获胜。
+    public void Eliminate(int seat)
+    {
+        if(winner!=0||seat<0||seat>=players||(gone&(1<<seat))!=0)return;
+        for(int h=0;h<Holes;h++)if(board[h]==seat)board[h]=-1;
+        gone|=1<<seat;
+        if(lastTo>=0&&board[lastTo]<0){lastFrom=lastTo=-1;lastVia.Clear();}
+        SkipGone();
+        if(winner==0&&ActiveCount<=1)winner=LastActive()+1;
+    }
+    // 对局结束后离场（结算页退出/掉线）：只标记离场，不改胜负与手数、保留终局棋盘。
+    public void Leave(int seat)
+    {
+        if(seat<0||seat>=players||(gone&(1<<seat))!=0)return;
+        gone|=1<<seat;
+    }
+    // 轮到已离场座位时补记一手停着（-1），保证 Turn=moves.Count%players 不变式。
+    void SkipGone()
+    {
+        while(winner==0&&(gone&(1<<(moves.Count%players)))!=0){
+            moves.Add(-1);lastFrom=lastTo=-1;lastVia.Clear();
+        }
     }
     public int SeatCamp(int seat)=>seatCamps[players==2?0:players==3?1:players==4?2:3][seat];
     public int GoalCamp(int seat)=>(SeatCamp(seat)+3)%6;
@@ -188,6 +233,7 @@ public class StarMatch
         board[to]=seat;board[from]=-1;
         moves.Add(code);lastFrom=from;lastTo=to;
         if(Finished(board,seat))winner=seat+1;
+        SkipGone();
     }
     bool Adjacent(int a,int b)
     {
@@ -225,6 +271,7 @@ public class StarMatch
     {
         if(winner!=0||MovesFor(board,Turn).Count>0)return false;
         moves.Add(-1);lastFrom=lastTo=-1;lastVia.Clear();
+        SkipGone();
         return true;
     }
     public bool Undo(int count)
@@ -235,7 +282,7 @@ public class StarMatch
         board=new int[Holes];
         for(int i=0;i<Holes;i++)board[i]=-1;
         for(int s=0;s<players;s++)foreach(int h in camps[SeatCamp(s)])board[h]=s;
-        winner=0;moves.Clear();lastFrom=lastTo=-1;lastVia.Clear();
+        winner=0;gone=0;moves.Clear();lastFrom=lastTo=-1;lastVia.Clear();
         for(int i=0;i<keep;i++){
             if(old[i]<0){moves.Add(-1);lastFrom=lastTo=-1;lastVia.Clear();}
             else ApplyRaw(old[i]);

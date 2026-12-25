@@ -97,9 +97,16 @@ public partial class InkGame
     void SendSticker(int id)
     {
         if(page==9){
-            // 跳棋为本地对局：座位 0 走下方玩家条，其余座位走上方对手条/计数条。
+            if(starOnline){
+                // 联机：发给对方，本地立即显示；对方回包由 StarReceiveSticker 处理。
+                if(!StarLinked||star.winner!=0||Time.realtimeSinceStartup-mine.sent<1.2f)return;
+                net.Send($"CAT {starRound} {starSeat} {id}");
+                ShowSticker(mine,id);picker=false;dirty=true;
+                return;
+            }
+            // 跳棋本地对局：本人走下方玩家条，其余座位走上方对手条/计数条。
             if(star.winner!=0||Time.realtimeSinceStartup-mine.sent<1.2f)return;
-            Reaction r=starStickerSeat==0?mine:other;
+            Reaction r=starStickerSeat==starSeat?mine:other;
             if(r.bubble==null)return;
             ShowSticker(r,id);
             picker=false;
@@ -151,7 +158,7 @@ public partial class InkGame
         Animate(mine);Animate(other);
         if(!picker)return;
         if(page==9){
-            if(question!=""||star.winner!=0){picker=false;dirty=true;return;}
+            if(question!=""||star.winner!=0||(starOnline&&!StarLinked)){picker=false;dirty=true;return;}
         }else if(!net.Connected||question!=""||game.offer!=0){picker=false;dirty=true;return;}
         float left=2-(Time.realtimeSinceStartup-mine.sent);
         if(pickerTitle)pickerTitle.text=left>0?$"稍等 {Mathf.CeilToInt(left)} 秒":"猫咪表情";

@@ -22,20 +22,21 @@ public partial class InkGame
         }catch(AndroidJavaException e){Debug.LogWarning("落子震动不可用 "+e.Message);}
 #endif
     }
-    void Home(){net?.Dispose();net=null;offline=-1;settingsOverlay=false;starSel=-1;game=new Match();Go(7);}
+    void Home(){net?.Dispose();net=null;offline=-1;settingsOverlay=false;starSel=-1;game=new Match();netGame=0;starOnline=false;Go(7);}
     void Back()
     {
         if(picker){picker=false;dirty=true;return;}
-        if(question!=""){question="";dirty=true;return;}
+        if(question!=""){question="";accept=null;var d=decline;decline=null;d?.Invoke();dirty=true;return;}
         if(settingsOverlay){settingsOverlay=false;dirty=true;return;}
         if(page==5)Ask("确定退出本局？",()=>{Command(-3);Home();});
         else if(page==9){
-            if(star.winner==0)Ask("确定退出本局？",StarExit);
+            if(star.winner==0)Ask(starOnline?"确定退出本局？退出将判负":"确定退出本局？",StarQuit);
             else StarExit();
         }
+        else if(page==2||page==3){if(netGame==1)StarExit();else Home();}
         else Home();
     }
-    void Ask(string s,Action a){question=s;accept=a;dirty=true;}
+    void Ask(string s,Action a,Action d=null){question=s;accept=a;decline=d;dirty=true;}
     void StartGame(int m)
     {
         ClearPreview();
@@ -45,19 +46,22 @@ public partial class InkGame
     }
     void Lobby()
     {
-        Home();net=new Lan();net.received=Receive;Go(2);
+        Home();net=new Lan();net.received=Receive;net.hostReceived=ReceiveHost;Go(2);
         try{net.Search();}catch{notice="自动搜索不可用，请输入 IP";}
     }
     void Connect(string address)
     {
         try{
-            if(address==null){net.Dispose();net=new Lan();net.received=Receive;net.Create();}
-            else{
+            if(address==null){
+                net.Dispose();net=new Lan();net.tag=netGame==1?"STAR":"FIVE";
+                net.capacity=netGame==1?Math.Max(1,starCount-1):1;
+                net.received=Receive;net.hostReceived=ReceiveHost;net.Create();
+            }else{
                 if(!Lan.ValidIP(address.Trim())){notice="请输入完整的 IPv4 地址，例如 10.2.0.1";dirty=true;return;}
                 net.Join(address.Trim());
             }
             Go(3);
-        }catch{Lobby();notice="请检查 IP 或端口占用";}
+        }catch{if(netGame==1)StarLobby();else Lobby();notice="请检查 IP 或端口占用";}
     }
     void Request(int cmd)
     {
@@ -124,31 +128,40 @@ public partial class InkGame
     }
     void Receive(string s)
     {
+        if(netGame==1){StarReceive(s);return;}
         if(s.StartsWith("CAT ",StringComparison.Ordinal)){ReceiveSticker(s);return;}
         if(s=="connected"){
             ClearPreview();
             offline=-1;
-            if(net.Host){if(page==3)StartGame(2);Sync();}
             return;
         }
-        if(net.Host){
-            var parts=s.Split(' ');
-            if(parts.Length==3&&int.TryParse(parts[0],out int r)&&game.round==r&&
-                int.TryParse(parts[1],out int n)&&n==game.moves.Count&&int.TryParse(parts[2],out int cmd))
-                Apply(cmd,2);
-        }else{
-            var state=JsonUtility.FromJson<Match>(System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(s)));
-            if(state.moves==null||state.moves.Count>225||state.moves.Exists(p=>p<0||p>=225))throw new FormatException();
-            me=state.Seat(2);
-            // 客户端等房主确认新棋步，落子后 Turn 已切换到对方。
-            if(state.round==game.round&&state.moves.Count==game.moves.Count+1&&3-state.Turn==me){
-                Click();
-                if(pendingMove==state.moves[state.moves.Count-1])MoveHaptic();
-            }
-            if(state.round!=game.round||state.moves.Count!=game.moves.Count)ClearPreview();
-            pendingMove=-1;
-            game=state;mode=2;Go(5);Sync();
+        var state=JsonUtility.FromJson<Match>(System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(s)));
+        if(state.moves==null||state.moves.Count>225||state.moves.Exists(p=>p<0||p>=225))throw new FormatException();
+        me=state.Seat(2);
+        // 客户端等房主确认新棋步，落子后 Turn 已切换到对方。
+        if(state.round==game.round&&state.moves.Count==game.moves.Count+1&&3-state.Turn==me){
+            Click();
+            if(pendingMove==state.moves[state.moves.Count-1])MoveHaptic();
         }
+        if(state.round!=game.round||state.moves.Count!=game.moves.Count)ClearPreview();
+        pendingMove=-1;
+        game=state;mode=2;Go(5);Sync();
+    }
+    // 房主：客端连接事件与帧（slot 为客端槽位；五子棋 2 人房固定 0，跳棋座位 = slot+1）。
+    void ReceiveHost(int slot,string s)
+    {
+        if(netGame==1){StarHostReceive(slot,s);return;}
+        if(s=="connected"){
+            ClearPreview();
+            offline=-1;
+            if(page==3){StartGame(2);Sync();}
+            return;
+        }
+        if(s.StartsWith("CAT ",StringComparison.Ordinal)){ReceiveSticker(s);return;}
+        var parts=s.Split(' ');
+        if(parts.Length==3&&int.TryParse(parts[0],out int r)&&game.round==r&&
+            int.TryParse(parts[1],out int n)&&n==game.moves.Count&&int.TryParse(parts[2],out int cmd))
+            Apply(cmd,2);
     }
     double previous;
     int roomsSeen;
@@ -161,12 +174,16 @@ public partial class InkGame
         if(Input.GetKeyDown(KeyCode.Escape))Back();
         if(net!=null){
             net.Tick();
-            if(net.error!=""){var e=net.error;Lobby();notice=e;}
+            if(net.error!=""){var e=net.error;if(netGame==1)StarLobby();else Lobby();notice=e;}
             if(roomsSeen!=net.rooms.Count){roomsSeen=net.rooms.Count;dirty=true;}
-            if(net.Lost&&offline<0){ClearPreview();offline=now;dirty=true;}
-            if(offline>=0&&now-offline>=60){
-                if(page==5){game.Finish(net.Host?me:3,net.Host?"对方掉线":"连接中断");Sync();}
-                net.Dispose();net=new Lan();offline=-1;
+            if(netGame==1)StarNetTick(now);
+            else{
+                if(net.Lost&&offline<0){ClearPreview();offline=now;dirty=true;}
+                if(offline>=0&&now-offline>=60){
+                    if(page==5){game.Finish(net.Host?me:3,net.Host?"对方掉线":"连接中断");Sync();}
+                    net.Dispose();net=new Lan();
+                    offline=-1;
+                }
             }
         }
         if(page==5){

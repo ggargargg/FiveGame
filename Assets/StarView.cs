@@ -11,7 +11,10 @@ public partial class InkGame
     static readonly string[] starHex={"F47D28","4F8A9B","BD492F","8B6B4A","5E9C76","9A6FA8"};
     StarMatch star=new StarMatch();
     int starCount=2,starLevel=1;
-    bool starHotSeat,starAir;
+    bool starAir;
+    int starMode;                                    // 0 人机对战 / 1 多人轮流 / 2 联机对战
+    bool starHotSeat=>starMode==1;
+    bool starNetMode=>starMode==2;
     int starStickerSeat;
     float starNextAI;
     int starSel=-1;
@@ -32,10 +35,15 @@ public partial class InkGame
 
     float StarX(int h)=>270f+(StarMatch.HoleQ(h)+StarMatch.HoleR(h)*0.5f)*StarW;
     float StarY(int h)=>StarCenterY-StarMatch.HoleR(h)*StarRowH;
-    string StarName(int seat)=>starHotSeat?"玩家"+(seat+1):seat==0?"你":"电脑"+seat;
+    string StarName(int seat)
+    {
+        if(seat<0)return "";
+        if(starOnline)return seat==starSeat?"你":star.players==2?"对手":"玩家"+(seat+1);
+        return starHotSeat?"玩家"+(seat+1):seat==0?"你":"电脑"+seat;
+    }
     void StarRefresh(){starMoves=star.LegalMoves();}
-    // 玩家分上下显示：座位 0（本人 / 玩家一）固定在下方，其余对手在上方。
-    void StarExit(){starSel=-1;starMoves.Clear();picker=false;Go(8);}
+    // 玩家分上下显示：本人（本地为座位 0，联机为 starSeat）固定在下方，其余对手在上方。
+    // StarExit 在 StarNet.cs（联机时需释放端口）。
 
     // 设置页版式：顶部徽标缩小，三组选项收进卡一（分段滑条），卡二放规则说明。
     void StarSetup()
@@ -46,12 +54,13 @@ public partial class InkGame
         Panel(26,238,488,388,C("FFFBF3"));
         StarHeading("选择人数",260);
         int[] counts={2,3,4,6};
-        StarSeg(new[]{"2 人","3 人","4 人","6 人"},48,294,444,70,starCount==2?0:starCount==3?1:starCount==4?2:3,i=>{starCount=counts[i];});
+        StarSeg(new[]{"2 人","3 人","4 人","6 人"},48,294,444,70,starCount==2?0:starCount==3?1:starCount==4?2:3,
+            i=>{starCount=counts[i];});
         StarHeading("对战方式",380);
-        StarSeg(new[]{"人机对战","多人轮流"},48,414,444,70,starHotSeat?1:0,i=>{starHotSeat=i==1;});
+        StarSeg(new[]{"人机对战","多人轮流","联机对战"},48,414,444,70,starMode,i=>{starMode=i;});
         StarHeading("难度",500);
         StarLeft("（人机对战生效）",116,502,240,28,18,C("9C7454"));
-        StarSeg(new[]{"简单","普通","困难"},48,534,444,70,starLevel,i=>{starLevel=i;},!starHotSeat);
+        StarSeg(new[]{"简单","普通","困难"},48,534,444,70,starLevel,i=>{starLevel=i;},!starHotSeat&&!starNetMode);
         // 卡二：跳跃规则（仅隔子跳 / 可隔空跳）
         Panel(26,642,488,170,C("FFFBF3"));
         StarHeading("跳跃规则",664);
@@ -72,8 +81,8 @@ public partial class InkGame
         t.alignment=TextAnchor.MiddleLeft;
         return t;
     }
-    // 分段滑条：浅米轨道 + 橙色高亮块（右侧白爪印）；enabled=false 时整组置灰且不响应点击。
-    void StarSeg(string[] labels,float x,float y,float w,float h,int sel,Action<int> pick,bool enabled=true)
+    // 分段滑条：浅米轨道 + 橙色高亮块（右侧白爪印）；enabled=false 时整组置灰。
+    void StarSeg(string[] labels,float x,float y,float w,float h,int sel,Action<int> pick,bool enabled=true,Func<int,bool> off=null)
     {
         Panel(x,y,w,h,enabled?C("F3DEC4"):C("EFE2D0"),false);
         int n=labels.Length;
@@ -81,15 +90,15 @@ public partial class InkGame
         float segW=(w-pad*2-gap*(n-1))/n,segH=h-pad*2;
         for(int i=0;i<n;i++){
             float sx=x+pad+i*(segW+gap),sy=y+pad;
-            bool on=i==sel;
-            if(on)Panel(sx,sy,segW,segH,enabled?accent:C("DCC3A6"),false);
+            bool on=i==sel,live=enabled&&(off==null||!off(i));
+            if(on)Panel(sx,sy,segW,segH,live?accent:C("DCC3A6"),false);
             Image hover=null;
-            if(enabled&&!on){hover=Panel(sx,sy,segW,segH,C("FFF9F0"),false);hover.gameObject.SetActive(false);}
-            bool paw=on&&enabled&&segW>=100;
+            if(live&&!on){hover=Panel(sx,sy,segW,segH,C("FFF9F0"),false);hover.gameObject.SetActive(false);}
+            bool paw=on&&live&&segW>=100;
             if(paw)PawMark(sx+segW-25,sy+segH/2-11,22,Color.white);
             Label(labels[i],sx+(paw?-9:0)+4,sy,segW-8,segH,26,
-                on?(enabled?C("FFF7EA"):C("FFF9F0")):(enabled?C("7B5638"):C("B69B82")));
-            if(!enabled)continue;
+                on?(live?C("FFF7EA"):C("FFF9F0")):(live?C("7B5638"):C("B69B82")));
+            if(!live)continue;
             int idx=i;   // for 循环变量闭包共享，必须拷贝一份给回调
             var hit=Box(sx,sy,segW,segH,Color.clear);
             hit.raycastTarget=true;
@@ -99,9 +108,12 @@ public partial class InkGame
     }
     void StartStar()
     {
+        if(starNetMode){StarLobby();return;}
+        starOnline=false;starSeat=0;
         star=new StarMatch();
         star.Reset(starCount);
         star.airJump=starAir;
+        starReason="全部棋子抵达对岸";
         starSel=-1;picker=false;StarRefresh();
         starNextAI=Time.realtimeSinceStartup+.6f;
         Go(9);
@@ -115,29 +127,75 @@ public partial class InkGame
         StarCards();
         status=Label("",12,814,516,36,24,dark);
         if(star.winner!=0)status.text="";
+        else if(starOnline){
+            int off=StarOfflineSeat;
+            if(off>=0){
+                int left=Math.Max(0,60-(int)(Time.realtimeSinceStartup-starOffline[off]));
+                status.text=(off==starSeat?"连接中断，等待重连 ":"等待"+StarName(off)+"重连 ")+left;
+            }
+            else if((star.gone&(1<<starSeat))!=0)status.text="你已离场，观战中";
+            else if(StarWaitingRestart)status.text=StarRestartWaitText();
+            else if(star.Turn!=starSeat)status.text="等待"+StarName(star.Turn)+"落子…";
+            else status.text=starSel<0?"你的回合，点选棋子":"再点亮点即落子";
+        }
         else if(!starHotSeat&&star.Turn!=0)status.text="电脑思考中…";
         else if(starHotSeat)status.text=starSel<0?StarName(star.Turn)+" 的回合，请点选棋子":"再点亮点即落子";
         else status.text=starSel<0?"点选棋子，再点亮点落子":"再点亮点即落子";
-        Btn("悔棋",31.5f,862,134,60,StarUndo);
-        Btn("重开",203.5f,862,134,60,()=>Ask("确定重新开始？",StartStar));
-        Btn("退出",374.5f,862,134,60,()=>Ask("确定退出本局？",StarExit));
+        // 跳棋所有模式均不提供悔棋（按钮已移除）。
+        // 已请求/已同意重开：重开按钮置灰为「等待确认」，避免重复点击无反馈；已离场则不可重开。
+        if(starOnline&&(star.gone&(1<<starSeat))!=0)StarDimBtn("已离场",117,862,134,60);
+        else if(starOnline&&StarWaitingRestart)StarDimBtn("等待确认",117,862,134,60);
+        else Btn("重开",117,862,134,60,()=>Ask("确定重新开始？",StarRestart));
+        Btn("退出",289,862,134,60,()=>Ask(starOnline?"确定退出本局？退出将判负":"确定退出本局？",StarQuit));
         if(picker)Picker();
         if(star.winner!=0)StarResult();
     }
-    // 玩家分上下：2 人时上下都用五子棋 PlayerStrip 同款；3 人以上顶部换成一条色子计数条。
+    // 等待重开确认的提示：2 人沿用「对方」，多人带投票进度 (已同意/在座人数)。
+    string StarRestartWaitText()
+    {
+        string head=starRequest==starSeat+1?"已请求重开":"已同意重开";
+        if(star.players==2)return head+"，等待对方确认…";
+        int got=0,total=0;
+        for(int s=0;s<star.players;s++){
+            if((star.gone&(1<<s))!=0)continue;
+            total++;
+            if((starVotes&(1<<s))!=0)got++;
+        }
+        return head+"，等待其他玩家确认 ("+got+"/"+total+")…";
+    }
+    // 置灰按钮（等待确认 / 已离场 / 结算按钮）：与 Btn 同尺寸，不可点。
+    void StarDimBtn(string s,float x,float y,float w,float h)
+    {
+        Panel(x,y,w,h,C("EFE2D0"));
+        Label(s,x+7,y,w-14,h,Math.Min(28,(int)(h*.4)),C("B69B82"));
+    }
+    // 玩家分上下：本人（本地座位 0 / 联机 starSeat）固定下方；其余玩家在上方：
+    // 2 人用完整玩家条，3 人及以上用一条色子计数条。
     void StarCards()
     {
         mine.bubble=null;other.bubble=null;mine.name=null;other.name=null;
-        mine.seat=0;
+        mine.seat=starSeat;
+        if(starOnline){
+            if(star.players==2){
+                other.seat=1-starSeat;
+                StarStrip(1-starSeat,74);StarStrip(starSeat,746);
+            }else{
+                var seats=new List<int>();
+                for(int s=0;s<star.players;s++)if(s!=starSeat)seats.Add(s);
+                if(!seats.Contains(other.seat))other.seat=seats[0];
+                StarTopBar(seats.ToArray(),74);StarStrip(starSeat,746);
+            }
+            return;
+        }
         int top=starStickerSeat;
         if(top<=0)top=(star.winner==0&&star.Turn>=1)?star.Turn:(star.players>1?1:-1);
         other.seat=top;
         if(star.players==2){
-            StarStrip(1,74);
-            StarStrip(0,746);
+            StarStrip(1-starSeat,74);StarStrip(starSeat,746);
         }else{
-            StarTopBar(1,74,star.players-1);
-            StarStrip(0,746);
+            var seats=new List<int>();
+            for(int s=1;s<star.players;s++)seats.Add(s);
+            StarTopBar(seats.ToArray(),74);StarStrip(0,746);
         }
     }
     // 完整玩家条：72px 猫头像 + 25 号名字 + 36px 色子 + 分隔线 + 23 号剩余数（对齐五子棋 PlayerStrip）。
@@ -145,11 +203,11 @@ public partial class InkGame
     {
         bool active=star.winner!=0?star.winner==seat+1:star.Turn==seat;
         Color ink=active?Color.white:dark;
-        bool sticker=star.winner==0&&(starHotSeat||seat==0);
+        bool sticker=star.winner==0&&(starHotSeat||seat==starSeat);
         Panel(55,y,461,64,active?accent:paper);
         var mask=Box(18,y-4,72,72,Color.white,white);
         mask.gameObject.AddComponent<Mask>().showMaskGraphic=false;
-        var avatar=seat==0?Art(stickers,19,685,101,101,18,y-4,72):Art(stickers,41,88,99,99,18,y-4,72);
+        var avatar=seat==starSeat?Art(stickers,19,685,101,101,18,y-4,72):Art(stickers,41,88,99,99,18,y-4,72);
         avatar.transform.SetParent(mask.transform,true);
         Text nm=Label(StarName(seat),96,y,142,64,25,ink);
         float rx=sticker?265:332;
@@ -179,26 +237,33 @@ public partial class InkGame
             var icon=Art(stickers,399,673,91,112,ax,ay,aw);
             icon.transform.SetParent(clip.transform,true);
             Tap(Box(bx-4,by-4,bs+8,bs+8,Color.clear),()=>{
-                starStickerSeat=starHotSeat?star.Turn:0;
+                starStickerSeat=starHotSeat?star.Turn:starSeat;
                 picker=true;
             });
         }
     }
-    // 3 人以上顶部：一条纸卡均分色子格，当前行动格橙底白字；热座时右端带共用表情按钮。
-    void StarTopBar(int firstSeat,float y,int count)
+    // 3 人以上顶部：一条纸卡均分色子格（seats 为座位列表，按显示顺序），当前行动格橙底白字；
+    // 热座时右端带共用表情按钮。
+    void StarTopBar(int[] seats,float y)
     {
+        int count=seats.Length;
         bool shared=star.winner==0&&starHotSeat;
         Panel(18,y,504,64,paper);
         float area=shared?450:504,segW=area/count;
         Text activeLabel=null,anyLabel=null;
         for(int i=0;i<count;i++){
-            int seat=firstSeat+i;
+            int seat=seats[i];
+            bool gone=(star.gone&(1<<seat))!=0;
             float cx=18+i*segW+segW*0.5f;
-            bool on=star.winner!=0?star.winner==seat+1:star.Turn==seat;
+            bool on=!gone&&(star.winner!=0?star.winner==seat+1:star.Turn==seat);
             if(on)Panel(18+i*segW+3,y+5,segW-6,54,accent,false);
             if(i>0)Box(18+i*segW-.75f,y+14,1.5f,36,C("E2C39B"));
             Text lbl;
-            if(on){
+            if(gone){
+                Box(cx-39,y+21,22,22,C("D9C6B0"),PegTex(seat));
+                lbl=Label("离场",cx-18,y,58,64,19,C("B69B82"));
+                anyLabel=lbl;
+            }else if(on){
                 Box(cx-40,y+20,24,24,C("FFF7EA"),Circle());
                 Box(cx-38,y+22,20,20,Color.white,PegTex(seat));
                 lbl=Label("剩 "+star.Remaining(seat),cx-18,y,56,64,19,Color.white);
@@ -211,10 +276,10 @@ public partial class InkGame
             lbl.fontStyle=FontStyle.Bold;   // Label 只在 size>=21 自动加粗，计数条 19 号需手动加粗
         }
         if(shared)Tap(Art(stickers,399,673,91,112,466,y+1,50),()=>{
-            starStickerSeat=star.winner!=0?firstSeat:(star.Turn>=1?star.Turn:firstSeat);
+            starStickerSeat=star.winner!=0?seats[0]:(star.Turn>=1?star.Turn:seats[0]);
             picker=true;
         });
-        if(other.seat>=firstSeat&&other.seat<firstSeat+count){
+        if(Array.IndexOf(seats,other.seat)>=0){
             var panel=Panel(160,y+4,220,56,paper,false);
             other.bubble=panel.gameObject.AddComponent<CanvasGroup>();
             other.iconW=40;
@@ -398,7 +463,10 @@ public partial class InkGame
         var entry=new EventTrigger.Entry{eventID=EventTriggerType.PointerDown};
         entry.callback.AddListener(data=>{
             if(dirty||settingsOverlay||question!=""||picker||star.winner!=0)return;
-            if(!starHotSeat&&star.Turn!=0)return;
+            if(starOnline){
+                // 联机：只有轮到自己、连接正常、没有玩家掉线且没有待确认着法时才接受点击。
+                if(!StarLinked||StarOfflineSeat>=0||star.Turn!=starSeat||starPending!=-2)return;
+            }else if(!starHotSeat&&star.Turn!=0)return;
             var pointer=(PointerEventData)data;
             if(pointer.button!=PointerEventData.InputButton.Left)return;
             RectTransformUtility.ScreenPointToLocalPointInRectangle(root,pointer.position,null,out var pos);
@@ -431,22 +499,11 @@ public partial class InkGame
     }
     void StarPlay(int code)
     {
+        if(starOnline){StarSendMove(code);return;}
         if(!star.Play(code))return;
         notice="";starSel=-1;StarRefresh();
         Click();MoveHaptic();
         starNextAI=Time.realtimeSinceStartup+.55f;
-        dirty=true;
-    }
-    void StarUndo()
-    {
-        if(star.winner!=0||star.moves.Count==0)return;
-        if(starHotSeat)star.Undo(1);
-        else{
-            int n=0;
-            do{star.Undo(1);n++;}while(star.moves.Count>0&&star.Turn!=0&&n<3);
-        }
-        notice="";starSel=-1;StarRefresh();
-        starNextAI=Time.realtimeSinceStartup+.6f;
         dirty=true;
     }
     void StarResult()
@@ -455,16 +512,39 @@ public partial class InkGame
         shade.raycastTarget=true;
         Panel(50,300,440,330,paper).raycastTarget=true;
         int w=star.winner-1;
-        string title=starHotSeat?StarName(w)+" 获胜":w==0?"胜利！":"惜败";
+        string title=starOnline
+            ?(w==starSeat?"胜利！":star.players==2?"惜败":StarName(w)+" 获胜")
+            :starHotSeat?StarName(w)+" 获胜":w==0?"胜利！":"惜败";
         Label(title,70,326,400,70,40);
-        Label("全部棋子抵达对岸",70,404,400,40,23,C("B8681F"));
-        Label("共 "+star.moves.Count+" 手",70,448,400,40,23);
-        Btn("再来一局",80,520,180,72,StartStar,true);
+        Label(starReason,70,404,400,40,23,C("B8681F"));
+        int played=0;foreach(int m in star.moves)if(m>=0)played++;   // 不计离场补的 -1 停着
+        Label("共 "+played+" 手",70,448,400,40,23);
+        if(starOnline){
+            if((star.gone&(1<<starSeat))!=0)StarDimBtn("已离场",80,520,180,72);
+            else if(!StarLinked)StarDimBtn("连接已断开",80,520,180,72);
+            else if(StarWaitingRestart)StarDimBtn(star.players==2?"等待对方确认":"等待确认",80,520,180,72);
+            else if(star.ActiveCount<=1)StarDimBtn("对手已离开",80,520,180,72);
+            else Btn("再来一局",80,520,180,72,StarRestart,true);
+        }else Btn("再来一局",80,520,180,72,StartStar,true);
         Btn("返回设置",285,520,180,72,StarExit);
     }
     void StarTick()
     {
         if(star.winner!=0)return;
+        float now=Time.realtimeSinceStartup;
+        if(starOnline){
+            int off=StarOfflineSeat;
+            if(status!=null&&off>=0){
+                int left=Math.Max(0,60-(int)(now-starOffline[off]));
+                status.text=(off==starSeat?"连接中断，等待重连 ":"等待"+StarName(off)+"重连 ")+left;
+            }
+            if(!StarLinked||off>=0)return;
+            if(question!=""||settingsOverlay||picker){starNextAI=now+.35f;return;}
+            if(star.Turn!=starSeat||starPending!=-2)return;
+            // 轮到自己但无子可走：自动停一手（房主本地执行并广播，客发着法帧）。
+            if(starMoves.Count==0&&now>=starNextAI)StarSendMove(-1);
+            return;
+        }
         bool aiTurn=!starHotSeat&&star.Turn!=0;
         if(question!=""||settingsOverlay||picker){starNextAI=Time.realtimeSinceStartup+.35f;return;}
         if(aiTurn){

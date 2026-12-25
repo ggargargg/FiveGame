@@ -18,7 +18,7 @@ public partial class InkGame : MonoBehaviour
     float width;
     int page=7,level=1,side=1,mode,me=1;
     string notice="",ip="",question="";
-    Action accept;
+    Action accept,decline;
     Match game=new Match();
     Lan net;
     Text status,top,bottom;
@@ -195,7 +195,7 @@ public partial class InkGame : MonoBehaviour
     }
     void Go(int p){
         if(p!=5||page!=5)ResetStickers();
-        notice=question="";page=p;dirty=true;
+        notice=question="";accept=null;decline=null;page=p;dirty=true;
     }
     void Draw()
     {
@@ -236,8 +236,8 @@ public partial class InkGame : MonoBehaviour
             Box(-200,-200,940,1390,new Color(0,0,0,.5f)).raycastTarget=true;
             Panel(32,342,476,284,paper);
             Label(question,50,376,440,90,29);
-            Btn("取消",70,506,186,72,()=>{question="";if(game.offer!=0&&page==5)Command(-5);});
-            Btn("确定",284,506,186,72,()=>{question="";accept();},true);
+            Btn("取消",70,506,186,72,()=>{question="";accept=null;var d=decline;decline=null;if(game.offer!=0&&page==5)Command(-5);d?.Invoke();});
+            Btn("确定",284,506,186,72,()=>{question="";var a=accept;accept=null;decline=null;a?.Invoke();},true);
         }
     }
     // New opt-in key keeps upgrades quiet without resetting other preferences.

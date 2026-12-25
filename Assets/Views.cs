@@ -133,17 +133,22 @@ public partial class InkGame
     }
     void Rooms()
     {
-        Head(page==2?"局域网对战":"等待对手");
-        Emblem(162,108);
+        Head(page==2?(netGame==1?"联机对战":"局域网对战"):netGame==1&&starCount>2?"等待玩家":"等待对手");
+        if(netGame==1)StarEmblem(162,108);else Emblem(162,108);
         if(page==3){
             Label(net.Host?"房间号  "+net.room:"正在连接",0,397,540,82,36,dark);
             Label(net.address,18,500,504,92,24);
-            Label("请连接同一局域网",0,635,540,66);
-            MainButton("离开房间",802,Home);return;
+            string sub;
+            if(netGame==1)
+                sub=net.Host?starCount+" 人联机 · 已加入 "+(net.OnlineGuests+1)+"/"+starCount+"，等待玩家加入"
+                    :starSeat>=0?"已加入 · 座位 "+(starSeat+1)+"（共 "+starTotal+" 人），等待开始":"正在加入房间";
+            else sub="请连接同一局域网";
+            Label(sub,0,635,540,66);
+            MainButton("离开房间",802,()=>{if(netGame==1)StarExit();else Home();});return;
         }
         MainButton("创建房间",382,()=>Connect(null),true);
         Label("附近的房间",18,470,236,60);
-        Btn("刷新",380,475,124,54,Lobby);
+        Btn("刷新",380,475,124,54,()=>{if(netGame==1)StarLobby();else Lobby();});
         int y=540;
         foreach(var pair in net.rooms.Take(3)){
             Btn(pair.Value+"    "+pair.Key+"    加入",25,y,490,63,()=>Connect(pair.Key));y+=71;
